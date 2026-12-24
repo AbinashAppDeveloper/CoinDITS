@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/candle_model.dart';
+import '../models/whale_trade_model.dart';
 import '../services/market_service.dart';
 import '../services/live_market_service.dart';
 
@@ -10,6 +11,9 @@ class ChartProvider extends ChangeNotifier {
 
   List<CandleModel> candles = [];
 
+  // Whale trades
+  List<WhaleTradeModel> whaleTrades = [];
+
   bool isLoading = false;
   String? errorMessage;
 
@@ -17,7 +21,7 @@ class ChartProvider extends ChangeNotifier {
   String selectedSymbol = 'BTCUSDT';
 
   ChartProvider() {
-    // Connect to the existing backend WebSocket.
+    // Reuse the existing WebSocket connection.
     _liveService.start(onMessage: _handleLiveMessage);
   }
 
@@ -51,10 +55,20 @@ class ChartProvider extends ChangeNotifier {
     await fetchCandles(symbol: selectedSymbol, interval: interval);
   }
 
-  // Receive live candle updates from the backend.
   void _handleLiveMessage(Map<String, dynamic> message) {
-    if (message['type'] != 'kline') return;
+    // Handle live candlestick updates.
+    if (message['type'] == 'kline') {
+      _handleLiveCandle(message);
+      return;
+    }
 
+    // Handle live whale trade updates.
+    if (message['type'] == 'whale_trade') {
+      _handleWhaleTrade(message);
+    }
+  }
+
+  void _handleLiveCandle(Map<String, dynamic> message) {
     final dynamic rawData = message['data'];
     if (rawData is! Map) return;
 
@@ -63,7 +77,6 @@ class ChartProvider extends ChangeNotifier {
     final symbol = data['symbol']?.toString().toUpperCase();
     final interval = data['interval']?.toString();
 
-    // Only update the currently selected chart.
     if (symbol != selectedSymbol || interval != selectedInterval) {
       return;
     }
@@ -78,10 +91,8 @@ class ChartProvider extends ChangeNotifier {
       );
 
       if (existingIndex != -1) {
-        // Update the currently forming candle.
         updatedCandles[existingIndex] = updatedCandle;
       } else {
-        // Add a newly opened candle.
         updatedCandles.add(updatedCandle);
         updatedCandles.sort((a, b) => a.openTime.compareTo(b.openTime));
       }
@@ -90,12 +101,54 @@ class ChartProvider extends ChangeNotifier {
         updatedCandles.removeRange(0, updatedCandles.length - 100);
       }
 
-      // Assign a NEW list so Flutter detects the change.
       candles = updatedCandles;
-
       notifyListeners();
     } catch (e) {
       debugPrint('Live candle update error: $e');
+    }
+  }
+
+  void _handleWhaleTrade(Map<String, dynamic> message) {
+    final dynamic rawData = message['data'];
+    if (rawData is! Map) return;
+
+    try {
+      final data = Map<String, dynamic>.from(rawData);
+
+      final trade = WhaleTradeModel.fromJson(data);
+
+      if (trade.usdValue <= 100000) return;
+
+      if (![
+        'BTCUSDT',
+        'ETHUSDT',
+        'SOLUSDT',
+      ].contains(trade.symbol.toUpperCase())) {
+        return;
+      }
+
+      // Add newest trade at the top.
+      whaleTrades = [
+        trade,
+        ...whaleTrades.where(
+          (item) =>
+              item.tradeId != trade.tradeId || item.symbol != trade.symbol,
+        ),
+      ];
+
+      // Keep latest 100 trades.
+      if (whaleTrades.length > 100) {
+        whaleTrades = whaleTrades.sublist(0, 100);
+      }
+
+      notifyListeners();
+
+      debugPrint(
+        '🐋 Whale trade received: ${trade.symbol} '
+        '${trade.side} \$${trade.usdValue.toStringAsFixed(2)}',
+      );
+    } catch (e) {
+      debugPrint('Whale trade parsing error: $e');
     }
   }
 

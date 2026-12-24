@@ -1,10 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/market_provider.dart';
 import '../../models/market_model.dart';
 import '../chart/chart_screen.dart';
+import '../heatmap/heatmap_screen.dart';
+import '../whale_trades/whale_trades_screen.dart';
 
 class MarketScreen extends StatefulWidget {
   const MarketScreen({super.key});
@@ -23,14 +24,24 @@ class _MarketScreenState extends State<MarketScreen> {
     });
   }
 
+  void _openWhaleTrades() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WhaleTradesScreen()),
+    );
+  }
+
   void _openChart(MarketModel market) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => ChartScreen(
-          symbol: market.symbol,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => ChartScreen(symbol: market.symbol)),
+    );
+  }
+
+  void _openHeatmap() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const HeatmapScreen()),
     );
   }
 
@@ -50,6 +61,17 @@ class _MarketScreenState extends State<MarketScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Market Heatmap',
+            onPressed: _openHeatmap,
+            icon: const Icon(Icons.grid_view_rounded, color: Color(0xFFF0B90B)),
+          ),
+          IconButton(
+            tooltip: 'Whale Trades',
+            onPressed: _openWhaleTrades,
+            icon: const Icon(Icons.water, color: Color(0xFF0ECB81)),
+          ),
+          IconButton(
+            tooltip: 'Refresh markets',
             onPressed: () {
               context.read<MarketProvider>().fetchMarkets();
             },
@@ -60,13 +82,10 @@ class _MarketScreenState extends State<MarketScreen> {
       body: Consumer<MarketProvider>(
         builder: (context, provider, child) {
           if (provider.isLoading && provider.markets.isEmpty) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (provider.errorMessage != null &&
-              provider.markets.isEmpty) {
+          if (provider.errorMessage != null && provider.markets.isEmpty) {
             return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -102,22 +121,33 @@ class _MarketScreenState extends State<MarketScreen> {
               itemBuilder: (context, index) {
                 final MarketModel market = provider.markets[index];
 
-                final bool isPositive =
-                    market.priceChangePercent >= 0;
+                final bool isPositive = market.priceChangePercent >= 0;
+
+                final int priceDirection =
+                    provider.priceDirections[market.symbol] ?? 0;
+
+                final Color flashColor = priceDirection > 0
+                    ? Colors.green.withValues(alpha: 0.28)
+                    : priceDirection < 0
+                    ? Colors.red.withValues(alpha: 0.28)
+                    : const Color(0xFF151E30);
 
                 return InkWell(
                   onTap: () => _openChart(market),
                   borderRadius: BorderRadius.circular(12),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
                     margin: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 5,
                     ),
                     padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF151E30),
+                      color: flashColor,
                       borderRadius: BorderRadius.circular(12),
                     ),
+
                     child: Row(
                       children: [
                         Text(

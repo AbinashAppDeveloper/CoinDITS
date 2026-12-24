@@ -7,11 +7,14 @@ const BINANCE_STREAM_URL = 'wss://stream.binance.com:9443/stream?streams=';
 const INITIAL_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
 
+const WHALE_SYMBOLS = ['btcusdt', 'ethusdt', 'solusdt'];
+const WHALE_THRESHOLD_USD = 100000;
+
 class OrbitVaultStore {
     constructor(server) {
         this.server = server;
 
-        // Binance connection
+        // Single Binance connection
         this.binanceSocket = null;
         this.isConnected = false;
 
@@ -30,7 +33,6 @@ class OrbitVaultStore {
         this.isShuttingDown = false;
     }
 
-    // Initialize WebSocket server
     initialize() {
         this.wss = new WebSocket.Server({
             server: this.server,
@@ -42,7 +44,6 @@ class OrbitVaultStore {
 
             this.clients.add(client);
 
-            // Send initial market snapshot
             this.sendInitialSnapshot(client);
 
             client.on('close', () => {
@@ -58,43 +59,56 @@ class OrbitVaultStore {
 
         console.log('🔌 Client WebSocket server initialized');
 
-        // Connect to Binance
         this.connectToBinance();
     }
 
-    // Connect to Binance
     async connectToBinance() {
         if (this.isShuttingDown) return;
 
         try {
             console.log('🌐 Preparing Binance WebSocket connection...');
 
-            // Get top 30 markets from REST service
             const result = await marketService.getTopMarkets();
 
             this.symbols = result.markets.map(
                 (market) => market.symbol.toLowerCase()
             );
 
-            // Build combined stream URL
-            // Subscribe to ticker streams for all top 30 markets.
+            // Top 30 ticker streams
             const tickerStreams = this.symbols.map(
                 (symbol) => `${symbol}@ticker`
             );
 
-            // Subscribe to all four candlestick intervals.
+            // Top 30 candlestick streams
             const klineStreams = this.symbols.flatMap((symbol) =>
                 this.intervals.map(
                     (interval) => `${symbol}@kline_${interval}`
                 )
             );
 
-            // One combined Binance WebSocket connection.
-            const streams = [...tickerStreams, ...klineStreams].join('/');
+            // BTC, ETH and SOL individual trade streams
+            const whaleStreams = WHALE_SYMBOLS.map(
+                (symbol) => `${symbol}@trade`
+            );
+
+            // All streams use ONE Binance connection
+            const streams = [
+                ...tickerStreams,
+                ...klineStreams,
+                ...whaleStreams,
+            ].join('/');
 
             const url = `${BINANCE_STREAM_URL}${streams}`;
 
-            console.log(`📊 Subscribing to ${this.symbols.length} market streams`);
+            console.log(
+                `📊 Subscribing to ${tickerStreams.length} ticker streams`
+            );
+            console.log(
+                `📈 Subscribing to ${klineStreams.length} kline streams`
+            );
+            console.log(
+                `🐋 Subscribing to ${whaleStreams.join(', ')}`
+            );
 
             this.binanceSocket = new WebSocket(url);
 
@@ -131,21 +145,15 @@ class OrbitVaultStore {
 
             this.binanceSocket.on('error', (error) => {
                 console.error('Binance WebSocket error:', error.message);
-
                 this.isConnected = false;
-
-                // The close event will schedule reconnection.
             });
 
         } catch (error) {
             console.error('Binance connection failed:', error.message);
-
             this.scheduleReconnect();
         }
     }
 
-    // Process Binance ticker messages
-    // Process Binance ticker and candlestick messages.
     handleBinanceMessage(rawMessage) {
         try {
             const message = JSON.parse(rawMessage.toString());
@@ -153,12 +161,10 @@ class OrbitVaultStore {
 
             if (!data) return;
 
-            // Handle live candlestick updates.
+            // Handle live candlestick updates
             if (data.e === 'kline' && data.k) {
                 const kline = data.k;
-                console.log(
-                    `📈 LIVE KLINE: ${data.s} | ${kline.i} | Price: ${kline.c}`
-                );
+
                 const candleData = {
                     symbol: data.s,
                     interval: kline.i,
@@ -180,7 +186,13 @@ class OrbitVaultStore {
                 return;
             }
 
-            // Handle live ticker updates.
+            // Handle individual whale trade updates
+            if (data.e === 'trade') {
+                this.handleWhaleTrade(data);
+                return;
+            }
+
+            // Handle live ticker updates
             if (!data.s || data.e !== '24hrTicker') return;
 
             const marketData = {
@@ -211,15 +223,65 @@ class OrbitVaultStore {
         }
     }
 
-    // Send initial market snapshot
+    // Filter and broadcast large BTC, ETH and SOL trades
+    handleWhaleTrade(data) {
+        try {
+            const symbol = data.s;
+
+            if (!WHALE_SYMBOLS.includes(symbol.toLowerCase())) {
+                return;
+            }
+
+            const price = Number(data.p);
+            const quantity = Number(data.q);
+
+            // Calculate trade value in USDT (approximately USD)
+            const usdValue = price * quantity;
+
+            // Only trades strictly greater than $100,000
+            if (
+                !Number.isFinite(usdValue) ||
+                usdValue <= WHALE_THRESHOLD_USD
+            ) {
+                return;
+            }
+
+            // Buyer is market maker => aggressive side is SELL
+            const side = data.m ? 'SELL' : 'BUY';
+
+            const whaleTrade = {
+                tradeId: data.t,
+                symbol: symbol.toUpperCase(),
+                side: side,
+                price: price,
+                quantity: quantity,
+                usdValue: usdValue,
+                timestamp: data.T,
+            };
+
+            console.log(
+                `🐋 WHALE ${side}: ${symbol.toUpperCase()} | $${usdValue.toFixed(2)}`
+            );
+
+            this.broadcast({
+                type: 'whale_trade',
+                data: whaleTrade,
+            });
+
+        } catch (error) {
+            console.error(
+                'Error processing whale trade:',
+                error.message
+            );
+        }
+    }
+
     async sendInitialSnapshot(client) {
         try {
             const result = await marketService.getTopMarkets();
 
             const markets = result.markets.map((market) => {
-                return (
-                    this.latestPrices.get(market.symbol) || market
-                );
+                return this.latestPrices.get(market.symbol) || market;
             });
 
             this.sendToClient(client, {
@@ -232,14 +294,12 @@ class OrbitVaultStore {
         }
     }
 
-    // Send message to one client
     sendToClient(client, message) {
         if (client.readyState === WebSocket.OPEN) {
             client.send(JSON.stringify(message));
         }
     }
 
-    // Broadcast message to all connected clients
     broadcast(message) {
         const payload = JSON.stringify(message);
 
@@ -255,7 +315,6 @@ class OrbitVaultStore {
         });
     }
 
-    // Automatic reconnection
     scheduleReconnect() {
         if (this.isShuttingDown || this.reconnectTimer) return;
 
@@ -265,9 +324,7 @@ class OrbitVaultStore {
 
         this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-
             this.connectToBinance();
-
         }, this.reconnectDelay);
 
         this.reconnectDelay = Math.min(
@@ -276,7 +333,6 @@ class OrbitVaultStore {
         );
     }
 
-    // Shutdown connections safely
     shutdown() {
         console.log('🛑 Shutting down OrbitVaultStore');
 

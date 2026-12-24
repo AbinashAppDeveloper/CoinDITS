@@ -1,0 +1,10 @@
+
+# IDE configuration
+.idea/
+
+# Flutter generated files
+app/.dart_tool/
+app/build/
+
+# Node dependencies
+backend/node_modules/

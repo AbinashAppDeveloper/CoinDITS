@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../config/app_theme.dart';
@@ -12,71 +13,112 @@ class LiveMarketService {
 
   bool _isDisposed = false;
   bool _isConnecting = false;
+  bool _isConnected = false;
 
-  void connect({required Function(Map<String, dynamic>) onMessage}) {
-    if (_isDisposed || _isConnecting || _channel != null) return;
+  late Function(Map<String, dynamic>) _onMessage;
+  void Function(bool connected)? _onConnectionChanged;
+
+  bool get isConnected => _isConnected;
+
+  void start({
+    required Function(Map<String, dynamic>) onMessage,
+    void Function(bool connected)? onConnectionChanged,
+  }) {
+    _onMessage = onMessage;
+    _onConnectionChanged = onConnectionChanged;
+
+    connect();
+  }
+
+  void connect() {
+    if (_isDisposed || _isConnecting || _isConnected) return;
 
     _isConnecting = true;
+    _updateConnectionStatus(false);
 
     try {
-      _channel = WebSocketChannel.connect(Uri.parse(AppConfig.wsUrl));
+      final channel = WebSocketChannel.connect(Uri.parse(AppConfig.wsUrl));
 
-      _subscription = _channel!.stream.listen(
+      _channel = channel;
+
+      _subscription = channel.stream.listen(
         (message) {
           try {
             final decoded = jsonDecode(message.toString());
 
             if (decoded is Map<String, dynamic>) {
-              onMessage(decoded);
+              _onMessage(decoded);
             }
           } catch (e) {
-            print('WebSocket message error: $e');
+            debugPrint('WebSocket message error: $e');
           }
         },
         onError: (error) {
-          print('Live WebSocket error: $error');
+          debugPrint('Live WebSocket error: $error');
           _handleDisconnect();
         },
         onDone: () {
-          print('Live WebSocket disconnected');
+          debugPrint('Live WebSocket disconnected');
           _handleDisconnect();
         },
+        cancelOnError: true,
       );
 
-      _isConnecting = false;
-      print('Live WebSocket connected to backend');
+      // Wait for the real WebSocket handshake.
+      channel.ready
+          .then((_) {
+            if (_isDisposed || _channel != channel) return;
+
+            _isConnecting = false;
+            _updateConnectionStatus(true);
+
+            debugPrint('Live WebSocket successfully connected');
+          })
+          .catchError((error) {
+            if (_isDisposed || _channel != channel) return;
+
+            debugPrint('Live WebSocket connection failed: $error');
+            _handleDisconnect();
+          });
     } catch (e) {
-      print('Live WebSocket connection failed: $e');
-      _isConnecting = false;
+      debugPrint('Live WebSocket connection failed: $e');
       _handleDisconnect();
     }
   }
 
+  void _updateConnectionStatus(bool connected) {
+    if (_isConnected == connected) return;
+
+    _isConnected = connected;
+    _onConnectionChanged?.call(connected);
+  }
+
   void _handleDisconnect() {
+    if (_isDisposed) return;
+
+    _isConnecting = false;
     _channel = null;
     _subscription = null;
-    _isConnecting = false;
 
-    if (_isDisposed || _reconnectTimer != null) return;
+    _updateConnectionStatus(false);
+
+    // Prevent multiple reconnect timers.
+    if (_reconnectTimer != null) return;
+
+    debugPrint('WebSocket reconnecting in 3 seconds...');
 
     _reconnectTimer = Timer(const Duration(seconds: 3), () {
       _reconnectTimer = null;
 
       if (!_isDisposed) {
-        connect(onMessage: _onMessage);
+        connect();
       }
     });
   }
 
-  late Function(Map<String, dynamic>) _onMessage;
-
-  void start({required Function(Map<String, dynamic>) onMessage}) {
-    _onMessage = onMessage;
-    connect(onMessage: onMessage);
-  }
-
   void dispose() {
     _isDisposed = true;
+
     _reconnectTimer?.cancel();
     _subscription?.cancel();
     _channel?.sink.close();
@@ -84,5 +126,8 @@ class LiveMarketService {
     _reconnectTimer = null;
     _subscription = null;
     _channel = null;
+    _isConnecting = false;
+
+    _updateConnectionStatus(false);
   }
 }

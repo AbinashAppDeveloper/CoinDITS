@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/candle_model.dart';
 import '../../providers/chart_provider.dart';
+import '../../widgets/empty_state_widget.dart';
+import '../../widgets/server_error_widget.dart';
 
 class ChartScreen extends StatefulWidget {
   final String symbol;
@@ -106,33 +108,23 @@ class _ChartScreenState extends State<ChartScreen> {
     }
 
     if (provider.errorMessage != null && provider.candles.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              provider.errorMessage!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.redAccent),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () {
-                provider.fetchCandles(symbol: widget.symbol);
-              },
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return ServerErrorWidget(
+        statusCode: provider.errorStatusCode,
+        message: provider.errorMessage,
+        onRetry: () {
+          provider.fetchCandles(symbol: widget.symbol);
+        },
       );
     }
 
     if (provider.candles.isEmpty) {
-      return const Center(
-        child: Text(
-          'No candle data available',
-          style: TextStyle(color: Colors.white70),
-        ),
+      return EmptyStateWidget(
+        title: 'No Chart Data',
+        message: 'Candlestick information is not available for this coin.',
+        buttonText: 'Retry',
+        onAction: () {
+          provider.fetchCandles(symbol: widget.symbol);
+        },
       );
     }
 

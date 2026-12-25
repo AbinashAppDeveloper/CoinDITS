@@ -1,10 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:lottie/lottie.dart';
 
 import '../../config/app_theme.dart';
 import '../../models/whale_trade_model.dart';
 import '../../providers/chart_provider.dart';
+import '../../widgets/empty_state_widget.dart';
 
 class WhaleTradesScreen extends StatelessWidget {
   const WhaleTradesScreen({super.key});
@@ -17,15 +18,9 @@ class WhaleTradesScreen extends StatelessWidget {
         backgroundColor: AppTheme.backgroundColor,
         title: const Row(
           children: [
-            Icon(
-              Icons.water,
-              color: AppTheme.primaryColor,
-            ),
+            Icon(Icons.water, color: AppTheme.primaryColor),
             SizedBox(width: 10),
-            Text(
-              'Whale Trades',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            Text('Whale Trades', style: TextStyle(fontWeight: FontWeight.bold)),
           ],
         ),
       ),
@@ -38,32 +33,37 @@ class WhaleTradesScreen extends StatelessWidget {
               _buildHeader(trades.length),
 
               Expanded(
-                child: trades.isEmpty
-                    ? _buildEmptyState()
-                    : RefreshIndicator(
-                        color: AppTheme.primaryColor,
-                        onRefresh: () async {
-                          // Trades arrive automatically through WebSocket.
-                          await Future.delayed(
-                            const Duration(milliseconds: 400),
-                          );
-                        },
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: trades.length,
-                          itemBuilder: (context, index) {
-                            return _WhaleTradeCard(
-                              trade: trades[index],
-                            );
-                          },
-                        ),
-                      ),
+                child: _buildContent(provider: provider, trades: trades),
               ),
             ],
           );
         },
       ),
     );
+  }
+
+  Widget _buildContent({
+    required ChartProvider provider,
+    required List<WhaleTradeModel> trades,
+  }) {
+    if (trades.isNotEmpty) {
+      return RefreshIndicator(
+        color: AppTheme.primaryColor,
+        onRefresh: () async {
+          await Future.delayed(const Duration(milliseconds: 400));
+        },
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: trades.length,
+          itemBuilder: (context, index) {
+            return _WhaleTradeCard(trade: trades[index]);
+          },
+        ),
+      );
+    }
+
+    // Show loader until whale trades arrive.
+    return const _WhaleListeningAnimation();
   }
 
   Widget _buildHeader(int count) {
@@ -74,9 +74,7 @@ class WhaleTradesScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.06),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: Row(
         children: [
@@ -141,60 +139,43 @@ class WhaleTradesScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildEmptyState() {
+class _WhaleListeningAnimation extends StatelessWidget {
+  const _WhaleListeningAnimation();
+
+  @override
+  Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.hourglass_empty_rounded,
-              size: 55,
-              color: Colors.white.withValues(alpha: 0.35),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 190,
+            height: 190,
+            child: Lottie.asset(
+              'assets/animations/newLoader.json',
+              fit: BoxFit.contain,
+              repeat: true,
+              animate: true,
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Waiting for Whale Trades',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Connecting to Live Market',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Large BTC, ETH and SOL trades above \$100,000 '
-              'will appear here automatically.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppTheme.secondaryTextColor,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.circle,
-                  color: AppTheme.positiveColor,
-                  size: 9,
-                ),
-                SizedBox(width: 7),
-                Text(
-                  'Listening for live trades',
-                  style: TextStyle(
-                    color: AppTheme.positiveColor,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Waiting for whale trade data...',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppTheme.secondaryTextColor, fontSize: 13),
+          ),
+        ],
       ),
     );
   }
@@ -203,9 +184,7 @@ class WhaleTradesScreen extends StatelessWidget {
 class _WhaleTradeCard extends StatelessWidget {
   final WhaleTradeModel trade;
 
-  const _WhaleTradeCard({
-    required this.trade,
-  });
+  const _WhaleTradeCard({required this.trade});
 
   @override
   Widget build(BuildContext context) {
@@ -215,9 +194,7 @@ class _WhaleTradeCard extends StatelessWidget {
         ? AppTheme.positiveColor
         : AppTheme.negativeColor;
 
-    final date = DateTime.fromMillisecondsSinceEpoch(
-      trade.timestamp,
-    );
+    final date = DateTime.fromMillisecondsSinceEpoch(trade.timestamp);
 
     final time = _formatTime(date);
 
@@ -227,9 +204,7 @@ class _WhaleTradeCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: sideColor.withValues(alpha: 0.25),
-        ),
+        border: Border.all(color: sideColor.withValues(alpha: 0.25)),
       ),
       child: Column(
         children: [
@@ -242,9 +217,7 @@ class _WhaleTradeCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  isBuy
-                      ? Icons.south_west_rounded
-                      : Icons.north_east_rounded,
+                  isBuy ? Icons.south_west_rounded : Icons.north_east_rounded,
                   color: sideColor,
                   size: 22,
                 ),
@@ -293,16 +266,9 @@ class _WhaleTradeCard extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 16),
-
-          const Divider(
-            color: Color(0xFF303842),
-            height: 1,
-          ),
-
+          const Divider(color: Color(0xFF303842), height: 1),
           const SizedBox(height: 14),
-
           Row(
             children: [
               Expanded(

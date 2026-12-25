@@ -3,7 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../providers/market_provider.dart';
 import '../../models/market_model.dart';
+import '../../widgets/empty_state_widget.dart';
+import '../../widgets/server_error_widget.dart';
 import '../chart/chart_screen.dart';
+import '../compare/compare_screen.dart';
 import '../heatmap/heatmap_screen.dart';
 import '../whale_trades/whale_trades_screen.dart';
 
@@ -14,14 +17,48 @@ class MarketScreen extends StatefulWidget {
   State<MarketScreen> createState() => _MarketScreenState();
 }
 
-class _MarketScreenState extends State<MarketScreen> {
+class _MarketScreenState extends State<MarketScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _refreshController;
+
   @override
   void initState() {
     super.initState();
 
+    _refreshController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<MarketProvider>().fetchMarkets();
     });
+  }
+
+  Future<void> _refreshMarkets() async {
+    _refreshController.repeat();
+
+    try {
+      await context.read<MarketProvider>().fetchMarkets();
+    } finally {
+      if (mounted) {
+        _refreshController.stop();
+        _refreshController.reset();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshController.dispose();
+    super.dispose();
+  }
+
+  void _openCompare() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CompareScreen()),
+    );
   }
 
   void _openWhaleTrades() {
@@ -71,11 +108,20 @@ class _MarketScreenState extends State<MarketScreen> {
             icon: const Icon(Icons.water, color: Color(0xFF0ECB81)),
           ),
           IconButton(
+            tooltip: 'Compare Coins',
+            onPressed: _openCompare,
+            icon: const Icon(
+              Icons.compare_arrows_rounded,
+              color: Color(0xFF3B82F6),
+            ),
+          ),
+          IconButton(
             tooltip: 'Refresh markets',
-            onPressed: () {
-              context.read<MarketProvider>().fetchMarkets();
-            },
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _refreshMarkets,
+            icon: RotationTransition(
+              turns: _refreshController,
+              child: const Icon(Icons.refresh_rounded, color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -86,31 +132,20 @@ class _MarketScreenState extends State<MarketScreen> {
           }
 
           if (provider.errorMessage != null && provider.markets.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    provider.errorMessage!,
-                    style: const TextStyle(color: Colors.red),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 15),
-                  ElevatedButton(
-                    onPressed: provider.fetchMarkets,
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
+            return ServerErrorWidget(
+              statusCode: provider.errorStatusCode,
+              message: provider.errorMessage,
+              onRetry: provider.fetchMarkets,
             );
           }
 
           if (provider.markets.isEmpty) {
-            return const Center(
-              child: Text(
-                'No market data available',
-                style: TextStyle(color: Colors.white),
-              ),
+            return EmptyStateWidget(
+              title: 'No Market Data',
+              message:
+                  'Market information is currently unavailable. Please try again.',
+              buttonText: 'Refresh Markets',
+              onAction: _refreshMarkets,
             );
           }
 

@@ -7,7 +7,7 @@ plugins {
 }
 
 extensions.configure<ApplicationExtension> {
-    namespace = "com.example.app"
+    namespace = "com.indiadits.coindits"
 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -18,7 +18,7 @@ extensions.configure<ApplicationExtension> {
     }
 
     defaultConfig {
-        applicationId = "com.example.app"
+        applicationId = "com.indiadits.coindits"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

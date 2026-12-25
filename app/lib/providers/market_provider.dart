@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/market_model.dart';
+import '../services/api_exception.dart';
 import '../services/market_service.dart';
 import '../services/live_market_service.dart';
 
@@ -11,6 +12,8 @@ class MarketProvider extends ChangeNotifier {
   final LiveMarketService _liveService = LiveMarketService();
 
   List<MarketModel> markets = [];
+
+  int? errorStatusCode;
 
   bool isLoading = false;
   String? errorMessage;
@@ -27,12 +30,17 @@ class MarketProvider extends ChangeNotifier {
   Future<void> fetchMarkets() async {
     isLoading = true;
     errorMessage = null;
+    errorStatusCode = null;
     notifyListeners();
 
     try {
       markets = await _service.fetchMarkets();
+    } on ApiException catch (e) {
+      errorMessage = e.message;
+      errorStatusCode = e.statusCode;
     } catch (e) {
       errorMessage = e.toString();
+      errorStatusCode = null;
     } finally {
       isLoading = false;
       notifyListeners();

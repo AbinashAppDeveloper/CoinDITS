@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/market_model.dart';
 import '../../providers/market_provider.dart';
+import '../../widgets/empty_state_widget.dart';
+import '../../widgets/server_error_widget.dart';
 
 class HeatmapScreen extends StatefulWidget {
   const HeatmapScreen({super.key});
@@ -49,45 +51,18 @@ class _HeatmapScreenState extends State<HeatmapScreen> {
           }
 
           if (provider.errorMessage != null && provider.markets.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      color: Color(0xFFF6465D),
-                      size: 42,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Unable to load market data',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      provider.errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white54),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: provider.fetchMarkets,
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
+            return ServerErrorWidget(
+              statusCode: provider.errorStatusCode,
+              message: provider.errorMessage,
+              onRetry: provider.fetchMarkets,
             );
           }
-
           if (provider.markets.isEmpty) {
-            return const Center(
-              child: Text(
-                'No market data available',
-                style: TextStyle(color: Colors.white70),
-              ),
+            return EmptyStateWidget(
+              title: 'No Heatmap Data',
+              message: 'Market data is unavailable. Refresh to try again.',
+              buttonText: 'Refresh',
+              onAction: provider.fetchMarkets,
             );
           }
 
@@ -267,24 +242,53 @@ class _HeatmapTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isPositive = market.priceChangePercent >= 0;
+    final change = market.priceChangePercent;
+    final isPositive = change >= 0;
+    final magnitude = change.abs();
 
-    final tileColor = isPositive
+    // Stronger price movements get stronger colors.
+    final intensity = (magnitude / 15).clamp(0.0, 1.0);
+
+    final baseColor = isPositive
+        ? const Color(0xFF064E3B)
+        : const Color(0xFF7F1D1D);
+
+    final strongColor = isPositive
         ? const Color(0xFF0ECB81)
         : const Color(0xFFF6465D);
 
+    final tileColor = Color.lerp(
+      baseColor,
+      strongColor,
+      0.45 + (intensity * 0.55),
+    )!;
+
     final symbol = market.symbol.replaceAll('USDT', '');
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
       margin: const EdgeInsets.all(1),
       decoration: BoxDecoration(
-        color: tileColor.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(5),
+        color: tileColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+          width: 0.5,
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isSmall =
-              constraints.maxWidth < 75 || constraints.maxHeight < 65;
+          final width = constraints.maxWidth;
+          final height = constraints.maxHeight;
+
+          final isVerySmall = width < 48 || height < 42;
+          final isSmall = width < 85 || height < 65;
+
+          final showPercentage = !isVerySmall && width >= 55 && height >= 48;
+
+          final symbolFontSize = isSmall ? 10.0 : 15.0;
+          final percentageFontSize = isSmall ? 9.0 : 12.0;
 
           return Center(
             child: Padding(
@@ -296,22 +300,29 @@ class _HeatmapTile extends StatelessWidget {
                   children: [
                     Text(
                       symbol,
+                      maxLines: 1,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: isSmall ? 11 : 15,
+                        fontSize: symbolFontSize,
                         fontWeight: FontWeight.bold,
+                        shadows: const [
+                          Shadow(color: Colors.black26, blurRadius: 3),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${isPositive ? '+' : ''}'
-                      '${market.priceChangePercent.toStringAsFixed(2)}%',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: isSmall ? 10 : 13,
-                        fontWeight: FontWeight.w600,
+
+                    if (showPercentage) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${isPositive ? '+' : ''}'
+                        '${change.toStringAsFixed(2)}%',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: percentageFontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

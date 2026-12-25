@@ -7,6 +7,7 @@ const http = require('http');
 
 const marketRoutes = require('./routes/marketRoutes');
 const OrbitVaultStore = require('./services/OrbitVaultStore');
+const secretController = require('./controllers/secretController');
 
 const app = express();
 const server = http.createServer(app);
@@ -38,6 +39,9 @@ app.get('/api/health', (req, res) => {
         timestamp: new Date().toISOString(),
     });
 });
+
+// Secret feature - exact assignment endpoint
+app.get('/secret', secretController.getSecret);
 
 // Market REST API
 app.use('/api', marketRoutes);

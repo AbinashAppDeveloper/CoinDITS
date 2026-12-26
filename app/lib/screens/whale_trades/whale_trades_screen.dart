@@ -5,7 +5,6 @@ import 'package:lottie/lottie.dart';
 import '../../config/app_theme.dart';
 import '../../models/whale_trade_model.dart';
 import '../../providers/chart_provider.dart';
-import '../../widgets/empty_state_widget.dart';
 
 class WhaleTradesScreen extends StatelessWidget {
   const WhaleTradesScreen({super.key});

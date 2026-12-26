@@ -117,10 +117,17 @@ class LiveMarketService {
   }
 
   void dispose() {
+    if (_isDisposed) return;
+
     _isDisposed = true;
+
+    // Detach callbacks before closing the connection.
+    // This prevents callbacks from notifying a disposed Provider.
+    _onConnectionChanged = null;
 
     _reconnectTimer?.cancel();
     _subscription?.cancel();
+
     _channel?.sink.close();
 
     _reconnectTimer = null;
@@ -128,6 +135,6 @@ class LiveMarketService {
     _channel = null;
     _isConnecting = false;
 
-    _updateConnectionStatus(false);
+    _isConnected = false;
   }
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/market_provider.dart';
 import 'providers/chart_provider.dart';
 import 'screens/market/market_screen.dart';
+import 'widgets/network_status_banner.dart';
 
 void main() {
   // ref-cdx-4471
@@ -27,6 +28,11 @@ class CoinditsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Coindits',
       theme: ThemeData.dark(),
+
+      builder: (context, child) {
+        return NetworkStatusBanner(child: child ?? const SizedBox());
+      },
+
       home: const MarketScreen(),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/candle_model.dart';
 import '../models/whale_trade_model.dart';
+import '../services/api_exception.dart';
 import '../services/market_service.dart';
 import '../services/live_market_service.dart';
 
@@ -14,15 +15,33 @@ class ChartProvider extends ChangeNotifier {
   // Whale trades
   List<WhaleTradeModel> whaleTrades = [];
 
+  int? errorStatusCode;
+
   bool isLoading = false;
+  bool isLiveConnected = false;
+
   String? errorMessage;
 
   String selectedInterval = '1m';
   String selectedSymbol = 'BTCUSDT';
 
   ChartProvider() {
-    // Reuse the existing WebSocket connection.
-    _liveService.start(onMessage: _handleLiveMessage);
+    _liveService.start(
+      onMessage: _handleLiveMessage,
+      onConnectionChanged: _handleConnectionChanged,
+    );
+  }
+
+  void _handleConnectionChanged(bool connected) {
+    isLiveConnected = connected;
+
+    debugPrint(
+      connected
+          ? '🟢 ChartProvider: WebSocket connected'
+          : '🔴 ChartProvider: WebSocket disconnected',
+    );
+
+    notifyListeners();
   }
 
   Future<void> fetchCandles({required String symbol, String? interval}) async {
@@ -31,6 +50,7 @@ class ChartProvider extends ChangeNotifier {
 
     isLoading = true;
     errorMessage = null;
+    errorStatusCode = null;
     notifyListeners();
 
     try {
@@ -41,8 +61,12 @@ class ChartProvider extends ChangeNotifier {
       );
 
       candles.sort((a, b) => a.openTime.compareTo(b.openTime));
+    } on ApiException catch (e) {
+      errorMessage = e.message;
+      errorStatusCode = e.statusCode;
     } catch (e) {
       errorMessage = e.toString();
+      errorStatusCode = null;
     } finally {
       isLoading = false;
       notifyListeners();
@@ -56,13 +80,11 @@ class ChartProvider extends ChangeNotifier {
   }
 
   void _handleLiveMessage(Map<String, dynamic> message) {
-    // Handle live candlestick updates.
     if (message['type'] == 'kline') {
       _handleLiveCandle(message);
       return;
     }
 
-    // Handle live whale trade updates.
     if (message['type'] == 'whale_trade') {
       _handleWhaleTrade(message);
     }
@@ -70,6 +92,7 @@ class ChartProvider extends ChangeNotifier {
 
   void _handleLiveCandle(Map<String, dynamic> message) {
     final dynamic rawData = message['data'];
+
     if (rawData is! Map) return;
 
     final data = Map<String, dynamic>.from(rawData);
@@ -94,6 +117,7 @@ class ChartProvider extends ChangeNotifier {
         updatedCandles[existingIndex] = updatedCandle;
       } else {
         updatedCandles.add(updatedCandle);
+
         updatedCandles.sort((a, b) => a.openTime.compareTo(b.openTime));
       }
 
@@ -110,6 +134,7 @@ class ChartProvider extends ChangeNotifier {
 
   void _handleWhaleTrade(Map<String, dynamic> message) {
     final dynamic rawData = message['data'];
+
     if (rawData is! Map) return;
 
     try {

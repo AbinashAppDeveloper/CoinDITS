@@ -1,80 +1,58 @@
-
-import 'package:dio/dio.dart';
-
-import '../config/app_theme.dart';
-import '../models/market_model.dart';
 import '../models/candle_model.dart';
+import '../models/market_model.dart';
+import 'api_service.dart';
 
 class MarketService {
-  late final Dio _dio;
+  final ApiService _apiService = ApiService();
 
-  MarketService() {
-    _dio = Dio(
-      BaseOptions(
-        baseUrl: AppConfig.baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-      ),
+  Future<List<MarketModel>> fetchMarkets() async {
+    return _apiService.get<List<MarketModel>>(
+      path: '/markets',
+      fromJson: (response) {
+        if (response is! Map || response['data'] is! List) {
+          throw const FormatException('Invalid market response format');
+        }
+
+        final List<dynamic> data = response['data'];
+
+        return data.map((item) {
+          if (item is! Map) {
+            throw const FormatException('Invalid market item');
+          }
+
+          return MarketModel.fromJson(Map<String, dynamic>.from(item));
+        }).toList();
+      },
     );
   }
 
-  Future<List<MarketModel>> fetchMarkets() async {
-    try {
-      final response = await _dio.get('/markets');
-
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data['data'];
-
-        return data
-            .map((item) => MarketModel.fromJson(
-                  Map<String, dynamic>.from(item),
-                ))
-            .toList();
-      }
-
-      throw Exception('Failed to fetch market data');
-    } on DioException catch (e) {
-      throw Exception(
-        e.response?.data?['message'] ??
-            e.message ??
-            'Unable to connect to backend',
-      );
-    }
-  }
-
-  // Fetch historical candlestick data
   Future<List<CandleModel>> fetchKlines({
     required String symbol,
     required String interval,
     int limit = 100,
   }) async {
-    try {
-      final response = await _dio.get(
-        '/klines',
-        queryParameters: {
-          'symbol': symbol,
-          'interval': interval,
-          'limit': limit,
-        },
-      );
+    return _apiService.get<List<CandleModel>>(
+      path: '/klines',
+      queryParams: {
+        'symbol': symbol.toUpperCase(),
+        'interval': interval,
+        'limit': limit,
+      },
+      fromJson: (response) {
+        if (response is! Map || response['data'] is! List) {
+          throw const FormatException('Invalid candlestick response format');
+        }
 
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data['data'];
+        final List<dynamic> data = response['data'];
 
-        return data
-            .map((item) => CandleModel.fromJson(
-                  Map<String, dynamic>.from(item),
-                ))
-            .toList();
-      }
+        return data.map((item) {
+          if (item is! Map) {
+            throw const FormatException('Invalid candle item');
+          }
 
-      throw Exception('Failed to fetch candlestick data');
-    } on DioException catch (e) {
-      throw Exception(
-        e.response?.data?['message'] ??
-            e.message ??
-            'Unable to fetch chart data',
-      );
-    }
+          return CandleModel.fromJson(Map<String, dynamic>.from(item));
+        }).toList();
+      },
+    );
   }
 }

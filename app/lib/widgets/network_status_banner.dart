@@ -29,16 +29,19 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
       triggerStream: Connectivity().onConnectivityChanged,
     );
 
+    // Check internet in the background.
     _checkConnection();
+
+    // Listen for future connection changes.
     _listenToConnectionChanges();
   }
 
   Future<void> _checkConnection() async {
     if (_isChecking) return;
 
-    setState(() {
-      _isChecking = true;
-    });
+    _isChecking = true;
+
+    if (mounted) setState(() {});
 
     try {
       final connected = await _internetConnection.hasInternetAccess;
@@ -47,15 +50,19 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
 
       setState(() {
         _isConnected = connected;
-        _isChecking = false;
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Internet check failed: $e');
+
       if (!mounted) return;
 
       setState(() {
         _isConnected = false;
-        _isChecking = false;
       });
+    } finally {
+      _isChecking = false;
+
+      if (mounted) setState(() {});
     }
   }
 
@@ -63,15 +70,13 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
     _subscription = _internetConnection.onStatusChange.listen((status) {
       if (!mounted) return;
 
+      final connected = status == InternetStatus.connected;
+
       setState(() {
-        _isConnected = status == InternetStatus.connected;
+        _isConnected = connected;
       });
 
-      if (status == InternetStatus.connected) {
-        debugPrint('🌐 Internet connected');
-      } else {
-        debugPrint('❌ Internet disconnected');
-      }
+      debugPrint(connected ? 'Internet connected' : 'Internet disconnected');
     });
   }
 
@@ -113,9 +118,7 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
                       size: 45,
                     ),
                   ),
-
                   const SizedBox(height: 24),
-
                   const Text(
                     'No Internet Connection',
                     textAlign: TextAlign.center,
@@ -125,9 +128,7 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   const Text(
                     'Please check your Wi-Fi or mobile data connection. '
                     'We will reconnect automatically when internet is available.',
@@ -138,9 +139,7 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
                       height: 1.6,
                     ),
                   ),
-
                   const SizedBox(height: 26),
-
                   SizedBox(
                     width: double.infinity,
                     height: 48,
@@ -177,22 +176,16 @@ class _NetworkStatusBannerState extends State<NetworkStatusBanner> {
 
   @override
   Widget build(BuildContext context) {
-    // Wait until the first connectivity check finishes.
-    if (_isConnected == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF080D18),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFF0B90B)),
-        ),
-      );
-    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Always keep the application running underneath.
+        widget.child,
 
-    // Hide the complete app when internet is unavailable.
-    if (!_isConnected!) {
-      return _buildOfflineScreen();
-    }
-
-    // Show the actual app when internet is available.
-    return widget.child;
+        // Show offline screen only after a failed connection check.
+        if (_isConnected == false)
+          Positioned.fill(child: _buildOfflineScreen()),
+      ],
+    );
   }
 }

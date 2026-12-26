@@ -13,6 +13,7 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
+const HOST = '0.0.0.0';
 
 // Initialize OrbitVaultStore
 const orbitVaultStore = new OrbitVaultStore(server);
@@ -40,23 +41,22 @@ app.get('/api/health', (req, res) => {
     });
 });
 
-// Secret feature - exact assignment endpoint
+// Secret feature
 app.get('/secret', secretController.getSecret);
 
 // Market REST API
 app.use('/api', marketRoutes);
 
 // Start HTTP server
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
     console.log('================================');
     console.log('🚀 COINDITS BACKEND STARTED');
-    console.log(`🌐 Server: http://localhost:${PORT}`);
-    console.log(`❤️ Health: http://localhost:${PORT}/api/health`);
-    console.log(`📊 Markets: http://localhost:${PORT}/api/markets`);
-    console.log(`🔌 WebSocket: ws://localhost:${PORT}/ws`);
+    console.log(`🌐 Server: http://${HOST}:${PORT}`);
+    console.log(`❤️ Health: http://${HOST}:${PORT}/api/health`);
+    console.log(`📊 Markets: http://${HOST}:${PORT}/api/markets`);
+    console.log(`🔌 WebSocket: ws://${HOST}:${PORT}/ws`);
     console.log('================================');
 
-    // Start Binance WebSocket service
     orbitVaultStore.initialize();
 });
 

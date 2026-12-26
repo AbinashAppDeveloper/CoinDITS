@@ -352,6 +352,7 @@ class _CompareScreenState extends State<CompareScreen> {
                 ),
                 const SizedBox(height: 20),
 
+                // Coin selection
                 Row(
                   children: [
                     _buildCoinDropdown(
@@ -402,23 +403,7 @@ class _CompareScreenState extends State<CompareScreen> {
                     onRetry: _loadComparison,
                   )
                 else ...[
-                  Row(
-                    children: [
-                      _buildResultCard(
-                        _firstSymbol ?? '',
-                        firstChange,
-                        _yellow,
-                      ),
-                      const SizedBox(width: 12),
-                      _buildResultCard(
-                        _secondSymbol ?? '',
-                        secondChange,
-                        _blue,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
+                  // Comparison chart
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -504,6 +489,24 @@ class _CompareScreenState extends State<CompareScreen> {
                         ),
                       ],
                     ),
+                  ),
+
+                  // Final percentage cards below the chart
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      _buildResultCard(
+                        _firstSymbol ?? '',
+                        firstChange,
+                        _yellow,
+                      ),
+                      const SizedBox(width: 12),
+                      _buildResultCard(
+                        _secondSymbol ?? '',
+                        secondChange,
+                        _blue,
+                      ),
+                    ],
                   ),
                 ],
               ],
